@@ -53,10 +53,18 @@ public:
 
 	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent,
 		AController* EventInstigator, AActor* DamageCauser) override;
+
+	/** 모든 아군 캐릭터(플레이어 직업군, 더미 봇 등)가 공통으로 사용하는 체력 회복 함수 */
+	UFUNCTION(BlueprintCallable, Category = "Health")
+	virtual float ReceiveHeal(float HealAmount, AActor* Healer);
+
 	UFUNCTION(BlueprintPure, Category = "Health")
 	bool IsAlive() const { return !bIsDead && CurrentHealth > 0.f; }
 	UFUNCTION(BlueprintPure, Category = "Health")
 	float GetHealth() const { return CurrentHealth; }
+	UFUNCTION(BlueprintPure, Category = "Health")
+	float GetMaxHealth() const { return MaxHealth; }
+
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void PossessedBy(AController* NewController) override;
 
@@ -116,6 +124,13 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	UInputAction* AimAction;
+
+	/** 직업별 보조 스킬 입력 (Alt 키 바인딩용 공용 슬롯) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	UInputAction* AltSkillAction;
+
+	/** Alt 키 입력 시 실행 (각 직업 클래스에서 override하여 고유 스킬 구현) */
+	virtual void UseAltSkill();
 
 	bool bIsAiming = false;
 	bool bIsSprinting = false;

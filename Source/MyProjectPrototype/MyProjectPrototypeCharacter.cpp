@@ -55,6 +55,9 @@ void AMyProjectPrototypeCharacter::BeginPlay()
 
 AMyProjectPrototypeCharacter::AMyProjectPrototypeCharacter()
 {
+	// 모든 플레이어 직업군 및 파생 아군 봇에 공통 "Ally" 카테고리 태그 부여
+	Tags.Add(FName("Ally"));
+
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
 
 	bUseControllerRotationPitch = false;
@@ -120,6 +123,11 @@ void AMyProjectPrototypeCharacter::SetupPlayerInputComponent(UInputComponent* Pl
 			EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Started, this, &AMyProjectPrototypeCharacter::StartAim);
 			EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Completed, this, &AMyProjectPrototypeCharacter::StopAim);
 			EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Canceled, this, &AMyProjectPrototypeCharacter::StopAim);
+		}
+
+		if (AltSkillAction)
+		{
+			EnhancedInputComponent->BindAction(AltSkillAction, ETriggerEvent::Started, this, &AMyProjectPrototypeCharacter::UseAltSkill);
 		}
 
 		if (FireAction)
@@ -255,6 +263,11 @@ void AMyProjectPrototypeCharacter::StopAim()
 	UpdateMovementSpeed();
 }
 
+void AMyProjectPrototypeCharacter::UseAltSkill()
+{
+	// 파생 직업 클래스(ADoctor 등)에서 override하여 사용
+}
+
 void AMyProjectPrototypeCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
@@ -376,6 +389,24 @@ float AMyProjectPrototypeCharacter::TakeDamage(float DamageAmount,
 	}
 	UpdateHealthDisplay();
 	return AppliedDamage;
+}
+
+float AMyProjectPrototypeCharacter::ReceiveHeal(float HealAmount, AActor* Healer)
+{
+	if (bIsDead || !FMath::IsFinite(HealAmount) || HealAmount <= 0.f || CurrentHealth >= MaxHealth)
+	{
+		return 0.f;
+	}
+
+	const float OldHealth = CurrentHealth;
+	CurrentHealth = FMath::Min(MaxHealth, CurrentHealth + HealAmount);
+	const float ActualHealed = CurrentHealth - OldHealth;
+
+	UpdateHealthDisplay();
+	UE_LOG(LogTemp, Display, TEXT("CHARACTER_HEALED %s +%.0f HP (%.0f/%.0f)"),
+		*GetName(), ActualHealed, CurrentHealth, MaxHealth);
+
+	return ActualHealed;
 }
 
 void AMyProjectPrototypeCharacter::OnDeath()

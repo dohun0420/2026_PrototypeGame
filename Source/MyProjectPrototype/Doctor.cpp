@@ -3,6 +3,9 @@
 #include "InputAction.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
+#include "EngineUtils.h"
+#include "DrawDebugHelpers.h"
+#include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
 ADoctor::ADoctor()
@@ -20,7 +23,7 @@ ADoctor::ADoctor()
 		GetMesh()->SetSkeletalMesh(MeshAsset.Object);
 	}
 
-	// 2. 애니메이션 블루프린트(ABP_Doctor) 연결
+	// 2. 애니메이션 블루프린트(ABP_Doctor) 연결 (_C 접미사 필수)
 	static ConstructorHelpers::FClassFinder<UAnimInstance> AnimBPClass(TEXT("/Game/Doctor/Asset/Animation/ABP_Doctor.ABP_Doctor_C"));
 	if (AnimBPClass.Succeeded())
 	{
@@ -34,7 +37,7 @@ ADoctor::ADoctor()
 		DoctorMontage = MontageObj.Object;
 	}
 
-	// 4. 부모 클래스(AMyProjectPrototypeCharacter)의 Input Action에 Doctor 전용 IA 할당
+	// 4. 부모 클래스(AMyProjectPrototypeCharacter)의 공용 Input Action 슬롯에 Doctor 전용 IA 할당
 	static ConstructorHelpers::FObjectFinder<UInputAction> JumpObj(TEXT("/Game/Doctor/Input/IA_Doctor_Jump.IA_Doctor_Jump"));
 	if (JumpObj.Succeeded())
 	{
@@ -58,6 +61,12 @@ ADoctor::ADoctor()
 	{
 		SprintAction = RunObj.Object;
 	}
+
+	static ConstructorHelpers::FObjectFinder<UInputAction> AltSkillObj(TEXT("/Game/Doctor/Input/IA_Doctor_Heal.IA_Doctor_Heal"));
+	if (AltSkillObj.Succeeded())
+	{
+		AltSkillAction = AltSkillObj.Object;
+	}
 }
 
 void ADoctor::Tick(float DeltaTime)
@@ -68,14 +77,14 @@ void ADoctor::Tick(float DeltaTime)
 
 	const bool bFalling = GetCharacterMovement()->IsFalling();
 
-	// 1. Shift는 누르고 있지만 방향키를 떼서 멈췄거나, 공중에 뜬 경우 Run 몽타주 중지
-	if (!bHasMoveInputThisFrame || bFalling)
+	// 1. 방향키를 떼었거나, 공중에 떴거나, 힐 이동 잠금 중이면 Run 몽타주 중지
+	if (!bHasMoveInputThisFrame || bFalling || bIsHealMovementLocked)
 	{
 		StopRunMontage();
 	}
 	bHasMoveInputThisFrame = false;
 
-	// 2. 공중 상태(IsFalling) 감지: 점프 없이 높은 곳에서 걸어 떨어졌을 때 JumpLoop 자동 재생
+	// 2. 공중 상태(IsFalling) 감지: 점프 없이 높은 곳에서 걸어 떨어졌을 때 Jump_Loop 자동 재생
 	if (bFalling)
 	{
 		UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
@@ -86,7 +95,6 @@ void ADoctor::Tick(float DeltaTime)
 				? AnimInstance->Montage_GetCurrentSection(DoctorMontage)
 				: NAME_None;
 
-			// JumpStart나 JumpLoop가 재생 중이 아니라면 즉시 JumpLoop 시작
 			if (CurrentSection != FName("Jump_Start") && CurrentSection != FName("Jump_Loop"))
 			{
 				PlayJumpLoopMontage();
@@ -97,9 +105,9 @@ void ADoctor::Tick(float DeltaTime)
 
 void ADoctor::DoMove(float Right, float Forward)
 {
-	Super::DoMove(Right, Forward);
+	if (bIsDead || bIsHealMovementLocked) return;
 
-	if (bIsDead) return;
+	Super::DoMove(Right, Forward);
 
 	const bool bMoving = !FMath::IsNearlyZero(Right) || !FMath::IsNearlyZero(Forward);
 	if (bMoving)
@@ -116,6 +124,7 @@ void ADoctor::DoMove(float Right, float Forward)
 
 void ADoctor::StartSprint()
 {
+	if (bIsDead || bIsHealMovementLocked) return;
 	Super::StartSprint();
 }
 
@@ -127,7 +136,7 @@ void ADoctor::StopSprint()
 
 void ADoctor::DoJumpStart()
 {
-	if (bIsDead) return;
+	if (bIsDead || bIsHealMovementLocked) return;
 
 	const bool bCanJumpNow = CanJump();
 
@@ -159,12 +168,93 @@ void ADoctor::Landed(const FHitResult& Hit)
 void ADoctor::OnDeath()
 {
 	Super::OnDeath();
+	bIsHealMovementLocked = false;
+	GetWorldTimerManager().ClearTimer(HealMovementLockTimer);
 	PlayDieMontage();
+}
+
+void ADoctor::UseAltSkill()
+{
+	if (bIsDead || !GetWorld()) return;
+
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now < NextHealTime) return;
+	NextHealTime = Now + HealCooldown;
+
+	// 0. 3.5초간 이동 및 점프 즉시 차단
+	bIsHealMovementLocked = true;
+	StopRunMontage();
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement();
+
+	GetWorldTimerManager().ClearTimer(HealMovementLockTimer);
+	GetWorldTimerManager().SetTimer(
+		HealMovementLockTimer,
+		this,
+		&ADoctor::UnlockHealMovement,
+		HealLockDuration,
+		false);
+
+	// 1. 사거리 내에서 "Ally" 태그를 가지고 체력이 최대치 미만인 가장 가까운 아군 탐색
+	AMyProjectPrototypeCharacter* BestAlly = nullptr;
+	float BestDistSq = FMath::Square(HealRange);
+	const FVector MyLoc = GetActorLocation();
+
+	for (TActorIterator<AMyProjectPrototypeCharacter> It(GetWorld()); It; ++It)
+	{
+		AMyProjectPrototypeCharacter* Candidate = *It;
+		if (!IsValid(Candidate) || Candidate == this || !Candidate->IsAlive()) continue;
+		if (!Candidate->ActorHasTag(FName("Ally"))) continue;
+		if (Candidate->GetHealth() >= Candidate->GetMaxHealth()) continue;
+
+		const float DistSq = FVector::DistSquared(MyLoc, Candidate->GetActorLocation());
+		if (DistSq <= BestDistSq)
+		{
+			BestDistSq = DistSq;
+			BestAlly = Candidate;
+		}
+	}
+
+	// 2. 힐 애니메이션 재생
+	PlayHealMontage();
+
+	// 3. 아군 대상이 있으면 아군 치유, 없으면 자가 치유
+	if (BestAlly)
+	{
+		const FVector ToTarget = (BestAlly->GetActorLocation() - MyLoc).GetSafeNormal2D();
+		if (!ToTarget.IsNearlyZero())
+		{
+			SetActorRotation(ToTarget.Rotation());
+		}
+
+		const float Healed = BestAlly->ReceiveHeal(HealAmount, this);
+
+		DrawDebugLine(GetWorld(), MyLoc + FVector(0, 0, 50.f),
+			BestAlly->GetActorLocation() + FVector(0, 0, 50.f),
+			FColor::Green, false, 1.0f, 0, 4.f);
+
+		UE_LOG(LogTemp, Display, TEXT("DOCTOR_ALT_HEAL Ally=%s Healed=%.0f"), *BestAlly->GetName(), Healed);
+	}
+	else
+	{
+		const float SelfHealed = ReceiveHeal(HealAmount, this);
+		UE_LOG(LogTemp, Display, TEXT("DOCTOR_ALT_HEAL Self Healed=%.0f"), SelfHealed);
+	}
+}
+
+void ADoctor::UnlockHealMovement()
+{
+	bIsHealMovementLocked = false;
+
+	if (!bIsDead && GetCharacterMovement())
+	{
+		GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	}
 }
 
 void ADoctor::PlayRunMontage()
 {
-	if (bIsDead) return;
+	if (bIsDead || bIsHealMovementLocked) return;
 
 	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
 	if (AnimInstance && DoctorMontage)
@@ -242,4 +332,10 @@ void ADoctor::PlayDieMontage()
 		AnimInstance->Montage_SetNextSection(FName("Die"), FName("Die_Loop"), DoctorMontage);
 		AnimInstance->Montage_SetNextSection(FName("Die_Loop"), FName("Die_Loop"), DoctorMontage);
 	}
+}
+
+void ADoctor::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	GetWorldTimerManager().ClearTimer(HealMovementLockTimer);
+	Super::EndPlay(EndPlayReason);
 }
