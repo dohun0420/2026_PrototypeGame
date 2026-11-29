@@ -28,9 +28,9 @@
 void AMyProjectPrototypeCharacter::BeginPlay()
 {
 	Super::BeginPlay();
-    CurrentHealth = MaxHealth;
-    bIsDead = false;
-    UpdateHealthDisplay();
+	CurrentHealth = MaxHealth;
+	bIsDead = false;
+	UpdateHealthDisplay();
 
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.Owner = this;
@@ -52,22 +52,18 @@ void AMyProjectPrototypeCharacter::BeginPlay()
 
 	EquipPrimaryWeapon();
 }
+
 AMyProjectPrototypeCharacter::AMyProjectPrototypeCharacter()
 {
-	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
-		
-	// Don't rotate when the controller rotates. Let that just affect the camera.
+
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationRoll = false;
 
-	// Configure character movement
 	GetCharacterMovement()->bOrientRotationToMovement = true;
 	GetCharacterMovement()->RotationRate = FRotator(0.0f, 500.0f, 0.0f);
 
-	// Note: For faster iteration times these variables, and many more, can be tweaked in the Character Blueprint
-	// instead of recompiling to adjust them
 	GetCharacterMovement()->JumpZVelocity = 500.f;
 	GetCharacterMovement()->AirControl = 0.35f;
 	GetCharacterMovement()->MaxWalkSpeed = 500.f;
@@ -75,119 +71,101 @@ AMyProjectPrototypeCharacter::AMyProjectPrototypeCharacter()
 	GetCharacterMovement()->BrakingDecelerationWalking = 2000.f;
 	GetCharacterMovement()->BrakingDecelerationFalling = 1500.0f;
 
-	// Create a camera boom (pulls in towards the player if there is a collision)
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
 	CameraBoom->TargetArmLength = 400.0f;
 	CameraBoom->bUsePawnControlRotation = true;
 
-	// Create a follow camera
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
-
-	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character) 
-	// are set in the derived blueprint asset named ThirdPersonCharacter (to avoid direct content references in C++)
 
 	PrimaryActorTick.bCanEverTick = true;
 }
 
 void AMyProjectPrototypeCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
-	// Set up action bindings
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent)) {
-		
-		// Jumping
-		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
-		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
 
-		// Moving
-		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AMyProjectPrototypeCharacter::Move);
-		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &AMyProjectPrototypeCharacter::Look);
+		if (JumpAction)
+		{
+			EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &AMyProjectPrototypeCharacter::DoJumpStart);
+			EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &AMyProjectPrototypeCharacter::DoJumpEnd);
+		}
 
-		// Looking
-		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &AMyProjectPrototypeCharacter::Look);
+		if (MoveAction)
+		{
+			EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AMyProjectPrototypeCharacter::Move);
+		}
 
-		// Sprinting
-		EnhancedInputComponent->BindAction(
-			SprintAction, ETriggerEvent::Started,
-			this, &AMyProjectPrototypeCharacter::StartSprint);
+		if (MouseLookAction)
+		{
+			EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &AMyProjectPrototypeCharacter::Look);
+		}
 
-		EnhancedInputComponent->BindAction(
-			SprintAction, ETriggerEvent::Completed,
-			this, &AMyProjectPrototypeCharacter::StopSprint);
+		if (LookAction)
+		{
+			EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &AMyProjectPrototypeCharacter::Look);
+		}
 
-		EnhancedInputComponent->BindAction(
-			SprintAction, ETriggerEvent::Canceled,
-			this, &AMyProjectPrototypeCharacter::StopSprint);
+		if (SprintAction)
+		{
+			EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Started, this, &AMyProjectPrototypeCharacter::StartSprint);
+			EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Completed, this, &AMyProjectPrototypeCharacter::StopSprint);
+			EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Canceled, this, &AMyProjectPrototypeCharacter::StopSprint);
+		}
 
-		// Aiming
-		EnhancedInputComponent->BindAction(
-			AimAction, ETriggerEvent::Started,
-			this, &AMyProjectPrototypeCharacter::StartAim);
+		if (AimAction)
+		{
+			EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Started, this, &AMyProjectPrototypeCharacter::StartAim);
+			EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Completed, this, &AMyProjectPrototypeCharacter::StopAim);
+			EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Canceled, this, &AMyProjectPrototypeCharacter::StopAim);
+		}
 
-		EnhancedInputComponent->BindAction(
-			AimAction, ETriggerEvent::Completed,
-			this, &AMyProjectPrototypeCharacter::StopAim);
+		if (FireAction)
+		{
+			EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Started, this, &AMyProjectPrototypeCharacter::Fire);
+		}
 
-		EnhancedInputComponent->BindAction(
-			AimAction, ETriggerEvent::Canceled,
-			this, &AMyProjectPrototypeCharacter::StopAim);
+		if (EquipPrimaryAction)
+		{
+			EnhancedInputComponent->BindAction(EquipPrimaryAction, ETriggerEvent::Started, this, &AMyProjectPrototypeCharacter::EquipPrimaryWeapon);
+		}
 
-		// Firing
-		EnhancedInputComponent->BindAction(
-			FireAction, ETriggerEvent::Started,
-			this, &AMyProjectPrototypeCharacter::Fire);
-
-		// Weapon switching
-		EnhancedInputComponent->BindAction(
-			EquipPrimaryAction, ETriggerEvent::Started,
-			this, &AMyProjectPrototypeCharacter::EquipPrimaryWeapon);
-
-		EnhancedInputComponent->BindAction(
-			EquipSecondaryAction, ETriggerEvent::Started,
-			this, &AMyProjectPrototypeCharacter::EquipSecondaryWeapon);
+		if (EquipSecondaryAction)
+		{
+			EnhancedInputComponent->BindAction(EquipSecondaryAction, ETriggerEvent::Started, this, &AMyProjectPrototypeCharacter::EquipSecondaryWeapon);
+		}
 	}
 	else
 	{
-		UE_LOG(LogMyProjectPrototype, Error, TEXT("'%s' Failed to find an Enhanced Input component! This template is built to use the Enhanced Input system. If you intend to use the legacy system, then you will need to update this C++ file."), *GetNameSafe(this));
+		UE_LOG(LogMyProjectPrototype, Error, TEXT("'%s' Failed to find an Enhanced Input component!"), *GetNameSafe(this));
 	}
 }
 
 void AMyProjectPrototypeCharacter::Move(const FInputActionValue& Value)
 {
-	// input is a Vector2D
 	FVector2D MovementVector = Value.Get<FVector2D>();
-
-	// route the input
 	DoMove(MovementVector.X, MovementVector.Y);
 }
 
 void AMyProjectPrototypeCharacter::Look(const FInputActionValue& Value)
 {
-	// input is a Vector2D
 	FVector2D LookAxisVector = Value.Get<FVector2D>();
-
-	// route the input
 	DoLook(LookAxisVector.X, LookAxisVector.Y);
 }
 
 void AMyProjectPrototypeCharacter::DoMove(float Right, float Forward)
 {
-    if (bIsDead) return;
+	if (bIsDead) return;
 	if (GetController() != nullptr)
 	{
-		// find out which way is forward
 		const FRotator Rotation = GetController()->GetControlRotation();
 		const FRotator YawRotation(0, Rotation.Yaw, 0);
 
-		// get forward vector
 		const FVector ForwardDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
-
-		// get right vector 
 		const FVector RightDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
 
-		// add movement 
 		AddMovementInput(ForwardDirection, Forward);
 		AddMovementInput(RightDirection, Right);
 	}
@@ -197,7 +175,6 @@ void AMyProjectPrototypeCharacter::DoLook(float Yaw, float Pitch)
 {
 	if (GetController() != nullptr)
 	{
-		// add yaw and pitch input to controller
 		AddControllerYawInput(Yaw);
 		AddControllerPitchInput(Pitch);
 	}
@@ -205,20 +182,18 @@ void AMyProjectPrototypeCharacter::DoLook(float Yaw, float Pitch)
 
 void AMyProjectPrototypeCharacter::DoJumpStart()
 {
-    if (bIsDead) return;
-	// signal the character to jump
+	if (bIsDead) return;
 	Jump();
 }
 
 void AMyProjectPrototypeCharacter::DoJumpEnd()
 {
-	// signal the character to stop jumping
 	StopJumping();
 }
 
 void AMyProjectPrototypeCharacter::StartSprint()
 {
-    if (bIsDead) return;
+	if (bIsDead) return;
 	bIsSprinting = true;
 	UpdateMovementSpeed();
 }
@@ -231,14 +206,15 @@ void AMyProjectPrototypeCharacter::StopSprint()
 
 void AMyProjectPrototypeCharacter::UpdateMovementSpeed()
 {
-    if (bIsDead) return;
+	if (bIsDead) return;
 	if (bIsAiming)
 	{
 		GetCharacterMovement()->MaxWalkSpeed = 250.f;
 	}
 	else if (bIsSprinting)
 	{
-		GetCharacterMovement()->MaxWalkSpeed = 900.f;
+		// 기본 걷기 속도(500.f)의 2배
+		GetCharacterMovement()->MaxWalkSpeed = 1000.f;
 	}
 	else
 	{
@@ -248,7 +224,7 @@ void AMyProjectPrototypeCharacter::UpdateMovementSpeed()
 
 void AMyProjectPrototypeCharacter::StartAim()
 {
-    if (bIsDead) return;
+	if (bIsDead) return;
 	bIsAiming = true;
 
 	bUseControllerRotationYaw = true;
@@ -282,7 +258,7 @@ void AMyProjectPrototypeCharacter::StopAim()
 void AMyProjectPrototypeCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-    UpdateBarricadeRepair(DeltaTime);
+	UpdateBarricadeRepair(DeltaTime);
 
 	const float TargetLength = bIsAiming ? 200.f : 400.f;
 
@@ -305,54 +281,54 @@ void AMyProjectPrototypeCharacter::Tick(float DeltaTime)
 
 void AMyProjectPrototypeCharacter::UpdateBarricadeRepair(float DeltaTime)
 {
-    const APlayerController* PC = Cast<APlayerController>(GetController());
-    if (!PC || !PC->IsLocalController() || !IsAlive() || PC->IsMoveInputIgnored())
-    {
-        bRepairingBarricade = false;
-        return;
-    }
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC || !PC->IsLocalController() || !IsAlive() || PC->IsMoveInputIgnored())
+	{
+		bRepairingBarricade = false;
+		return;
+	}
 
-    const bool bRepairHeld = PC->IsInputKeyDown(EKeys::E);
-    if (!bRepairHeld) bRepairingBarricade = false;
-    RepairElapsed += DeltaTime;
-    if (RepairElapsed < .1f) return;
-    const float Elapsed = RepairElapsed;
-    RepairElapsed = 0.f;
+	const bool bRepairHeld = PC->IsInputKeyDown(EKeys::E);
+	if (!bRepairHeld) bRepairingBarricade = false;
+	RepairElapsed += DeltaTime;
+	if (RepairElapsed < .1f) return;
+	const float Elapsed = RepairElapsed;
+	RepairElapsed = 0.f;
 
-    ADefenseBarricade* Nearest = nullptr;
-    double BestDistance = FMath::Square(220.0);
-    const FVector Origin = GetActorLocation();
-    for (TActorIterator<ADefenseBarricade> It(GetWorld()); It; ++It)
-    {
-        ADefenseBarricade* Section = *It;
-        if (!Section->CanRepair()) continue;
-        const FVector Point = Section->GetStrikePoint(Origin);
-        const double Distance = FVector::DistSquared(Origin, Point);
-        if (Distance >= BestDistance) continue;
+	ADefenseBarricade* Nearest = nullptr;
+	double BestDistance = FMath::Square(220.0);
+	const FVector Origin = GetActorLocation();
+	for (TActorIterator<ADefenseBarricade> It(GetWorld()); It; ++It)
+	{
+		ADefenseBarricade* Section = *It;
+		if (!Section->CanRepair()) continue;
+		const FVector Point = Section->GetStrikePoint(Origin);
+		const double Distance = FVector::DistSquared(Origin, Point);
+		if (Distance >= BestDistance) continue;
 
-        FHitResult Hit;
-        FCollisionQueryParams Query(SCENE_QUERY_STAT(BarricadeRepair), false, this);
-        if (GetWorld()->LineTraceSingleByChannel(Hit, Origin, Point, ECC_Visibility, Query)
-            && Hit.GetActor() != Section) continue;
-        Nearest = Section;
-        BestDistance = Distance;
-    }
-    bRepairingBarricade = Nearest && bRepairHeld;
-    if (!Nearest) return;
-    if (bRepairingBarricade) Nearest->Repair(15.f * Elapsed);
-    if (GEngine)
-    {
-        const TCHAR* Action = Nearest->IsStanding() ? TEXT("REPAIR") : TEXT("REBUILD");
-        GEngine->AddOnScreenDebugMessage(static_cast<uint64>(GetUniqueID()) | (1ull << 32),
-            .2f, FColor::Cyan, FString::Printf(TEXT("BARRICADE %.0f%% | HOLD E TO %s"),
-                Nearest->GetHealthFraction() * 100.f, Action));
-    }
+		FHitResult Hit;
+		FCollisionQueryParams Query(SCENE_QUERY_STAT(BarricadeRepair), false, this);
+		if (GetWorld()->LineTraceSingleByChannel(Hit, Origin, Point, ECC_Visibility, Query)
+			&& Hit.GetActor() != Section) continue;
+		Nearest = Section;
+		BestDistance = Distance;
+	}
+	bRepairingBarricade = Nearest && bRepairHeld;
+	if (!Nearest) return;
+	if (bRepairingBarricade) Nearest->Repair(15.f * Elapsed);
+	if (GEngine)
+	{
+		const TCHAR* Action = Nearest->IsStanding() ? TEXT("REPAIR") : TEXT("REBUILD");
+		GEngine->AddOnScreenDebugMessage(static_cast<uint64>(GetUniqueID()) | (1ull << 32),
+			.2f, FColor::Cyan, FString::Printf(TEXT("BARRICADE %.0f%% | HOLD E TO %s"),
+				Nearest->GetHealthFraction() * 100.f, Action));
+	}
 }
 
 void AMyProjectPrototypeCharacter::Fire()
 {
-    if (bRepairingBarricade) return;
-    if (bIsDead) return;
+	if (bRepairingBarricade) return;
+	if (bIsDead) return;
 	if (IsValid(CurrentWeapon))
 	{
 		CurrentWeapon->Attack();
@@ -361,7 +337,7 @@ void AMyProjectPrototypeCharacter::Fire()
 
 void AMyProjectPrototypeCharacter::EquipPrimaryWeapon()
 {
-    if (bIsDead) return;
+	if (bIsDead) return;
 	if (IsValid(PrimaryWeapon))
 	{
 		CurrentWeapon = PrimaryWeapon;
@@ -371,7 +347,7 @@ void AMyProjectPrototypeCharacter::EquipPrimaryWeapon()
 
 void AMyProjectPrototypeCharacter::EquipSecondaryWeapon()
 {
-    if (bIsDead) return;
+	if (bIsDead) return;
 	if (IsValid(SecondaryWeapon))
 	{
 		CurrentWeapon = SecondaryWeapon;
@@ -380,45 +356,51 @@ void AMyProjectPrototypeCharacter::EquipSecondaryWeapon()
 }
 
 float AMyProjectPrototypeCharacter::TakeDamage(float DamageAmount,
-    const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
+	const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
-    if (bIsDead || !FMath::IsFinite(DamageAmount) || DamageAmount <= 0.f) return 0.f;
-    const float AppliedDamage = FMath::Min(CurrentHealth, DamageAmount);
-    CurrentHealth = FMath::Max(0.f, CurrentHealth - AppliedDamage);
-    UE_LOG(LogTemp, Display, TEXT("PLAYER_HEALTH HP=%.0f/%.0f Damage=%.0f"), CurrentHealth, MaxHealth, AppliedDamage);
-    if (CurrentHealth <= 0.f)
-    {
-        bIsDead = true;
-        bIsSprinting = false;
-        StopAim();
-        StopJumping();
-        GetCharacterMovement()->StopMovementImmediately();
-        GetCharacterMovement()->DisableMovement();
-        if (APlayerController* PC = Cast<APlayerController>(GetController())) DisableInput(PC);
-        UE_LOG(LogTemp, Display, TEXT("PLAYER_HEALTH Dead; stop and restart Play to retry"));
-    }
-    UpdateHealthDisplay();
-    return AppliedDamage;
+	if (bIsDead || !FMath::IsFinite(DamageAmount) || DamageAmount <= 0.f) return 0.f;
+	const float AppliedDamage = FMath::Min(CurrentHealth, DamageAmount);
+	CurrentHealth = FMath::Max(0.f, CurrentHealth - AppliedDamage);
+	UE_LOG(LogTemp, Display, TEXT("PLAYER_HEALTH HP=%.0f/%.0f Damage=%.0f"), CurrentHealth, MaxHealth, AppliedDamage);
+	if (CurrentHealth <= 0.f)
+	{
+		bIsDead = true;
+		bIsSprinting = false;
+		StopAim();
+		StopJumping();
+		GetCharacterMovement()->StopMovementImmediately();
+		GetCharacterMovement()->DisableMovement();
+		if (APlayerController* PC = Cast<APlayerController>(GetController())) DisableInput(PC);
+		OnDeath();
+		UE_LOG(LogTemp, Display, TEXT("PLAYER_HEALTH Dead; stop and restart Play to retry"));
+	}
+	UpdateHealthDisplay();
+	return AppliedDamage;
+}
+
+void AMyProjectPrototypeCharacter::OnDeath()
+{
+	// Override in derived character classes (e.g., ADoctor::OnDeath)
 }
 
 void AMyProjectPrototypeCharacter::UpdateHealthDisplay()
 {
-    if (GEngine && IsPlayerControlled())
-        GEngine->AddOnScreenDebugMessage(static_cast<uint64>(GetUniqueID()), 3600.f,
-            bIsDead ? FColor::Red : FColor::White,
-            bIsDead ? TEXT("HP 0 - DEAD (restart Play)") : FString::Printf(TEXT("HP %.0f / %.0f"), CurrentHealth, MaxHealth));
+	if (GEngine && IsPlayerControlled())
+		GEngine->AddOnScreenDebugMessage(static_cast<uint64>(GetUniqueID()), 3600.f,
+			bIsDead ? FColor::Red : FColor::White,
+			bIsDead ? TEXT("HP 0 - DEAD (restart Play)") : FString::Printf(TEXT("HP %.0f / %.0f"), CurrentHealth, MaxHealth));
 }
 
 void AMyProjectPrototypeCharacter::PossessedBy(AController* NewController)
 {
-    Super::PossessedBy(NewController);
-    UpdateHealthDisplay();
+	Super::PossessedBy(NewController);
+	UpdateHealthDisplay();
 }
 
 void AMyProjectPrototypeCharacter::EndPlay(const EEndPlayReason::Type Reason)
 {
-    if (GEngine) GEngine->RemoveOnScreenDebugMessage(GetUniqueID());
-    if (IsValid(PrimaryWeapon)) PrimaryWeapon->Destroy();
-    if (IsValid(SecondaryWeapon) && SecondaryWeapon != PrimaryWeapon) SecondaryWeapon->Destroy();
-    Super::EndPlay(Reason);
+	if (GEngine) GEngine->RemoveOnScreenDebugMessage(GetUniqueID());
+	if (IsValid(PrimaryWeapon)) PrimaryWeapon->Destroy();
+	if (IsValid(SecondaryWeapon) && SecondaryWeapon != PrimaryWeapon) SecondaryWeapon->Destroy();
+	Super::EndPlay(Reason);
 }
