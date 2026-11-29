@@ -15,54 +15,50 @@ class AWeaponBase;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
 
-/**
- *  A simple player-controllable third person character
- *  Implements a controllable orbiting camera
- */
 UCLASS(abstract)
 class AMyProjectPrototypeCharacter : public ACharacter
 {
 	GENERATED_BODY()
 
 	/** Camera boom positioning the camera behind the character */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
 	USpringArmComponent* CameraBoom;
 
 	/** Follow camera */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
 	UCameraComponent* FollowCamera;
-	
+
 protected:
 
 	/** Jump Input Action */
-	UPROPERTY(EditAnywhere, Category="Input")
+	UPROPERTY(EditAnywhere, Category = "Input")
 	UInputAction* JumpAction;
 
 	/** Move Input Action */
-	UPROPERTY(EditAnywhere, Category="Input")
+	UPROPERTY(EditAnywhere, Category = "Input")
 	UInputAction* MoveAction;
 
 	/** Look Input Action */
-	UPROPERTY(EditAnywhere, Category="Input")
+	UPROPERTY(EditAnywhere, Category = "Input")
 	UInputAction* LookAction;
 
 	/** Mouse Look Input Action */
-	UPROPERTY(EditAnywhere, Category="Input")
+	UPROPERTY(EditAnywhere, Category = "Input")
 	UInputAction* MouseLookAction;
 
 public:
 
 	/** Constructor */
-	AMyProjectPrototypeCharacter();	
+	AMyProjectPrototypeCharacter();
 
-    virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent,
-        AController* EventInstigator, AActor* DamageCauser) override;
-    UFUNCTION(BlueprintPure, Category="Health")
-    bool IsAlive() const { return !bIsDead && CurrentHealth > 0.f; }
-    UFUNCTION(BlueprintPure, Category="Health")
-    float GetHealth() const { return CurrentHealth; }
-    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
-    virtual void PossessedBy(AController* NewController) override;
+	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent,
+		AController* EventInstigator, AActor* DamageCauser) override;
+	UFUNCTION(BlueprintPure, Category = "Health")
+	bool IsAlive() const { return !bIsDead && CurrentHealth > 0.f; }
+	UFUNCTION(BlueprintPure, Category = "Health")
+	float GetHealth() const { return CurrentHealth; }
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void PossessedBy(AController* NewController) override;
 
 protected:
 
@@ -70,6 +66,9 @@ protected:
 
 	/** Initialize input action bindings */
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
+
+	/** Called when health reaches zero; override in derived classes to play death montage */
+	virtual void OnDeath();
 
 protected:
 
@@ -82,19 +81,19 @@ protected:
 public:
 
 	/** Handles move inputs from either controls or UI interfaces */
-	UFUNCTION(BlueprintCallable, Category="Input")
+	UFUNCTION(BlueprintCallable, Category = "Input")
 	virtual void DoMove(float Right, float Forward);
 
 	/** Handles look inputs from either controls or UI interfaces */
-	UFUNCTION(BlueprintCallable, Category="Input")
+	UFUNCTION(BlueprintCallable, Category = "Input")
 	virtual void DoLook(float Yaw, float Pitch);
 
 	/** Handles jump pressed inputs from either controls or UI interfaces */
-	UFUNCTION(BlueprintCallable, Category="Input")
+	UFUNCTION(BlueprintCallable, Category = "Input")
 	virtual void DoJumpStart();
 
-	/** Handles jump pressed inputs from either controls or UI interfaces */
-	UFUNCTION(BlueprintCallable, Category="Input")
+	/** Handles jump released inputs from either controls or UI interfaces */
+	UFUNCTION(BlueprintCallable, Category = "Input")
 	virtual void DoJumpEnd();
 
 public:
@@ -112,8 +111,8 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	UInputAction* SprintAction;
 
-	void StartSprint();
-	void StopSprint();
+	virtual void StartSprint();
+	virtual void StopSprint();
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	UInputAction* AimAction;
@@ -123,15 +122,15 @@ protected:
 
 	void StartAim();
 	void StopAim();
-	void UpdateMovementSpeed();
+	virtual void UpdateMovementSpeed();
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	UInputAction* FireAction;
 
 	void Fire();
-    void UpdateBarricadeRepair(float DeltaTime);
-    float RepairElapsed = 0.f;
-    bool bRepairingBarricade = false;
+	void UpdateBarricadeRepair(float DeltaTime);
+	float RepairElapsed = 0.f;
+	bool bRepairingBarricade = false;
 
 	UPROPERTY()
 	TObjectPtr<AWeaponBase> CurrentWeapon = nullptr;
@@ -151,13 +150,11 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	UInputAction* EquipSecondaryAction;
 
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Health", meta=(ClampMin="1.0"))
-    float MaxHealth = 100.f;
-    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="Health")
-    float CurrentHealth = 0.f;
-    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="Health")
-    bool bIsDead = false;
-    void UpdateHealthDisplay();
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Health", meta = (ClampMin = "1.0"))
+	float MaxHealth = 100.f;
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Health")
+	float CurrentHealth = 0.f;
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Health")
+	bool bIsDead = false;
+	void UpdateHealthDisplay();
 };
-
-
